@@ -9340,7 +9340,7 @@ function buildExportSVG(){
     var dim = new Date(y0, m0 + 1, 0).getDate();
     var rowsN = Math.ceil((startOffset + dim) / 7);
     var isLast = (mi === months.length - 1);
-    var legendH = isLast ? LG_H : 0;
+    var legendH = 0;
 
     /* 单元格高度：自适应填满一屏，同日历内所有格子完全等高等宽 */
     var avail = PAGE_H - HEAD_BLOCK - legendH - 60;
@@ -9353,11 +9353,6 @@ function buildExportSVG(){
     /* ---- 顶部标题区 ---- */
     body += svgText(W / 2, yt + 58, '倒班日历', '#2f2a24', 46, true, 'middle', 'central', 14, FONT_SERIF);
     body += svgRect(W / 2 - 30, yt + 96, 60, 3.5, '#a83b32', 2, 'none');
-    var subParts = ['每轮 ' + seq.length + ' 天'];
-    if(seq.length) subParts.push(seq.join(' → '));
-    if(startDate){ subParts.push('起始 ' + startDate.getFullYear() + '-' + pad(startDate.getMonth() + 1) + '-' + pad(startDate.getDate())); }
-    body += svgText(W / 2, yt + 138, subParts.join('　·　'), '#948a7b', 17, false, 'middle', 'central', 0.5, FONT_SANS);
-
     /* ---- 月份标题 ---- */
     body += svgText(W / 2, yt + 204, '「聚丙烯车间甲班　' + y0 + '年' + (m0 + 1) + '月」', '#2f2a24', 28, true, 'middle', 'central', 3, FONT_SERIF);
     body += svgRect(PAD, yt + 242, gridW, 1.5, '#d9cdb6', 0, 'none');
@@ -9391,7 +9386,7 @@ function buildExportSVG(){
         body += svgRect(cx, cy, colW, cellH, bg, 0, 'none');
 
         var isToday = (y0 === tnow.getFullYear() && m0 === tnow.getMonth() && dayNum === tnow.getDate());
-        var dnColor = isToday ? '#a83b32' : (wkend ? '#b0703a' : '#332d26');
+        var dnColor = wkend ? '#b0703a' : '#332d26';
         var bh0 = 40 * sc;
         var numCy = cy + (cellH - ip - bh0) / 2;
         body += svgText(cx + colW / 2, numCy, '' + dayNum, dnColor, 46 * sc, true, 'middle', 'central', 0, FONT_SERIF);
@@ -9414,21 +9409,6 @@ function buildExportSVG(){
     for(var h2 = 0; h2 <= rowsN; h2++){ body += svgRect(PAD, gy + h2 * cellH - 0.75, gridW, 1.5, lineC, 0, 'none'); }
     body += svgRect(PAD, hy, gridW, 50 + gridH, 'none', 0, '#ded3bf', 2);
 
-    /* ---- 图例（最后一屏） ---- */
-    if(isLast){
-      var legendItems = [['#fff7cc', '周末', '#f1c40f'], ['#e3f2fd', '法定假日', '#90caf9'], ['#FB8C00', '白班'], ['#90CAF9', '上夜 / 下夜'], ['#9C27B0', '休息']];
-      var lgap = 28, lchip = 13, lf = 15;
-      var totalW = 0;
-      legendItems.forEach(function(it){ totalW += lchip + 7 + it[1].length * lf + lgap; });
-      totalW -= lgap;
-      var lx = (W - totalW) / 2, lyb = gy + gridH + 40;
-      legendItems.forEach(function(it){
-        body += svgRect(lx, lyb, lchip, lchip, it[0], 2, it[2] || '#d9cdb6', 1);
-        body += svgText(lx + lchip + 7, lyb + lchip / 2, it[1], '#8f8474', lf, false, 'start', 'central', 0, FONT_SANS);
-        lx += lchip + 7 + it[1].length * lf + lgap;
-      });
-      body += svgText(W / 2, lyb + 44, '聚丙烯车间甲班 · 倒班日历', '#b3a894', 13, false, 'middle', 'central', 2, FONT_SANS);
-    }
   });
 
   var totalH = months.length * PAGE_H;
