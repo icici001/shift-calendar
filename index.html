@@ -9312,9 +9312,94 @@ function collectMonths(){
   return ms;
 }
 /* 生成新中式导出图（SVG 字符串）：1080×1920 手机竖屏，每月一屏，格子均匀 */
+
+/* 多月导出：全部月份排进同一屏（1080×2340） */
+function buildMultiExport(months, W, PAD, gridW, colW, PAGE_H){
+  var WD = ['周一','周二','周三','周四','周五','周六','周日'];
+  var tnow = new Date();
+  var LG = '#35423a', lineC = '#e2d7c2';
+
+  var rowsArr = [], startArr = [], dimArr = [], rowsTotal = 0;
+  months.forEach(function(ym){
+    var first = new Date(ym[0], ym[1], 1);
+    var so = (first.getDay() + 6) % 7, dim = new Date(ym[0], ym[1] + 1, 0).getDate();
+    var rn = Math.ceil((so + dim) / 7);
+    rowsArr.push(rn); startArr.push(so); dimArr.push(dim); rowsTotal += rn;
+  });
+
+  var LBL_H = 36, HDR_H = 32, GAP = 14, TOP = 190, BOT = 34;
+  var overhead = months.length * (LBL_H + HDR_H) + (months.length - 1) * GAP;
+  var avail = PAGE_H - TOP - overhead - BOT;
+  var cellH = Math.min(200, Math.floor(avail / rowsTotal));
+  var gridH = rowsTotal * cellH;
+  var yShift = Math.max(0, Math.round((PAGE_H - TOP - overhead - gridH - BOT) / 2));
+  var sc = Math.min(1.2, cellH / 184);
+  var ip = 10 * sc, bh = Math.min(38 * sc, cellH * 0.40);
+
+  var body = '';
+  var first0 = months[0], last0 = months[months.length - 1];
+  body += svgText(W / 2, 78, '倒班日历', '#2f2a24', 42, true, 'middle', 'central', 12, FONT_SERIF);
+  body += svgRect(W / 2 - 28, 106, 56, 3.5, '#a83b32', 2, 'none');
+  body += svgText(W / 2, 148, '「聚丙烯车间甲班　' + first0[0] + '年' + (first0[1] + 1) + '月'
+        + (months.length > 1 ? ' – ' + (last0[1] === 11 ? (last0[0] + 1) + '年1月' : last0[0] + '年' + (last0[1] + 1) + '月') : '')
+        + '」', '#3a332b', 22, true, 'middle', 'central', 2, FONT_SERIF);
+
+  var y = TOP + yShift;
+
+  months.forEach(function(ym, mi){
+    var rn = rowsArr[mi], so = startArr[mi], dim = dimArr[mi];
+    body += svgText(PAD, y + 22, ym[0] + '年' + (ym[1] + 1) + '月', '#2f2a24', 20, true, 'start', 'central', 2, FONT_SERIF);
+    body += svgRect(PAD, y + LBL_H, gridW, 1, '#d9cdb6', 0, 'none');
+    var hy = y + LBL_H + 6;
+    body += svgRect(PAD, hy, gridW, HDR_H, LG, 0, 'none');
+    for(var c = 0; c < 7; c++){
+      body += svgText(PAD + c * colW + colW / 2, hy + HDR_H / 2, WD[c], '#f6f1e4', 16, true, 'middle', 'central', 2, FONT_SERIF);
+    }
+    var gy = hy + HDR_H;
+    for(var r = 0; r < rn; r++){
+      for(var c2 = 0; c2 < 7; c2++){
+        var idx = r * 7 + c2, dayNum = idx - so + 1;
+        var cx = PAD + c2 * colW, cy = gy + r * cellH;
+        if(dayNum < 1 || dayNum > dim){ body += svgRect(cx, cy, colW, cellH, '#fbf7ee', 0, 'none'); continue; }
+        var dt = new Date(ym[0], ym[1], dayNum), dow = dt.getDay();
+        var wkend = (dow === 0 || dow === 6);
+        var holi = showHoli ? getHoliday(ym[0], ym[1], dayNum) : null;
+        var bg = '#fffdf8';
+        if(holi && holi.type === 'off') bg = '#e9efec'; else if(wkend) bg = '#f8eede';
+        body += svgRect(cx, cy, colW, cellH, bg, 0, 'none');
+        body += svgText(cx + colW / 2, cy + (cellH - ip - bh) / 2, '' + dayNum,
+              wkend ? '#b0703a' : '#332d26', Math.min(34, 46 * sc), true, 'middle', 'central', 0, FONT_SERIF);
+        var shift = getShift(ym[0], ym[1], dayNum);
+        if(shift){
+          var bgc = colorMap[shift] || '#999';
+          var bx = cx + ip, by = cy + cellH - ip - bh, bw = colW - 2 * ip;
+          body += svgRect(bx, by, bw, bh, bgc, 3, 'none');
+          body += svgText(bx + bw / 2, by + bh / 2, shift, textColor(bgc), Math.min(20, 22 * sc), true, 'middle', 'central', 1, FONT_SANS);
+        }
+      }
+    }
+    for(var v = 0; v <= 7; v++){ body += svgRect(PAD + v * colW - 0.75, gy, 1.5, rn * cellH, lineC, 0, 'none'); }
+    for(var h2 = 0; h2 <= rn; h2++){ body += svgRect(PAD, gy + h2 * cellH - 0.75, gridW, 1.5, lineC, 0, 'none'); }
+    body += svgRect(PAD, hy, gridW, HDR_H + rn * cellH, 'none', 0, '#ded3bf', 2);
+    y = gy + rn * cellH + GAP;
+  });
+
+  var defs = '<defs><radialGradient id="paper" cx="18%" cy="2%" r="85%">'
+    + '<stop offset="0" stop-color="#fdfaf2"/><stop offset="0.55" stop-color="#f5efe3"/><stop offset="1" stop-color="#efe6d4"/>'
+    + '</radialGradient></defs>';
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (W * 2) + '" height="' + (PAGE_H * 2) + '" viewBox="0 0 ' + W + ' ' + PAGE_H + '">'
+    + defs
+    + svgRect(0, 0, W, PAGE_H, 'url(#paper)', 0, 'none')
+    + svgRect(16, 16, W - 32, PAGE_H - 32, 'none', 0, '#e0d4bd', 1.5)
+    + body + '</svg>';
+  return { svg: svg, width: W, height: PAGE_H, months: months };
+}
+
 function buildExportSVG(){
   var months = collectMonths();
   if(!months.length) return null;
+  var W0 = 1080, PAD0 = 36, gridW0 = W0 - PAD0 * 2, colW0 = gridW0 / 7;
+  if(months.length > 1) return buildMultiExport(months, W0, PAD0, gridW0, colW0, 2340);
 
   var W = 1080, PAD = 36;
   var gridW = W - PAD * 2, colW = gridW / 7;
