@@ -9286,16 +9286,24 @@ function stripMedia(css){
   }
   return out;
 }
-/* ---- 纯 SVG 渲染（无 foreignObject，画到 canvas 不会被污染） ---- */
-function svgRect(x, y, w, h, fill, rx, stroke){
+/* ---- 纯 SVG 渲染（新中式风格，无 foreignObject，画到 canvas 不会被污染） ---- */
+var FONT_SERIF = 'Songti SC,STSong,SimSun,Noto Serif CJK SC,serif';
+var FONT_SANS  = 'Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif';
+var FONT_EMOJI = 'Segoe UI Emoji,Noto Color Emoji,Apple Color Emoji,sans-serif';
+
+function svgRect(x, y, w, h, fill, rx, stroke, sw){
   rx = rx || 0;
-  var st = (stroke === undefined || stroke === null) ? '#d5dce4' : stroke;
-  return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + rx + '" fill="' + fill + '" stroke="' + st + '" stroke-width="2"/>';
+  var attrs = 'fill="' + fill + '"';
+  if(stroke && stroke !== 'none'){ attrs += ' stroke="' + stroke + '" stroke-width="' + (sw || 1) + '"'; }
+  return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + rx + '" ' + attrs + '/>';
 }
-function svgText(x, y, str, fill, size, bold, anchor, baseline){
+function svgText(x, y, str, fill, size, bold, anchor, baseline, ls, fam){
   anchor = anchor || 'start'; baseline = baseline || 'hanging';
-  var w = bold ? ' font-weight="700"' : '';
-  return '<text x="' + x + '" y="' + y + '" fill="' + fill + '" font-size="' + size + '" font-family="Microsoft YaHei,PingFang SC,Hiragino Sans GB,sans-serif"' + w + ' text-anchor="' + anchor + '" dominant-baseline="' + baseline + '">' + esc(str) + '</text>';
+  var a = ' fill="' + fill + '" font-size="' + size + '" font-family="' + (fam || FONT_SANS) + '"';
+  if(bold){ a += ' font-weight="700"'; }
+  a += ' text-anchor="' + anchor + '" dominant-baseline="' + baseline + '"';
+  if(ls){ a += ' letter-spacing="' + ls + '"'; }
+  return '<text x="' + x + '" y="' + y + '"' + a + '>' + esc(str) + '</text>';
 }
 function collectMonths(){
   var days = collectDays(), seen = {}, ms = [];
@@ -9303,107 +9311,150 @@ function collectMonths(){
   ms.sort(function(a, b){ return (a[0] - b[0]) || (a[1] - b[1]); });
   return ms;
 }
-function exportImage(){
-  try{
-    var months = collectMonths();
-    if(!months.length){ setStatus('无日历可导出'); return; }
-    var SS = 2, COLS = 7, authorW = 1080 * SS;
-    var gridW = authorW; // 左右贴边铺满
-    var colW = gridW / COLS;
-    var WD = ['一','二','三','四','五','六','日'];
-    var isSingle = (months.length === 1);
-    var titleHf = isSingle ? 72 : 58;
-    var headHf  = isSingle ? 48 : 44;
-    var gapf    = isSingle ? 0 : 28;
-    var tnow = new Date();
-    var defs = '<defs>'
-      + '<linearGradient id="gTitle" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9B59B6"/><stop offset="1" stop-color="#6C2DA8"/></linearGradient>'
-      + '<linearGradient id="gHead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E8BD6"/><stop offset="1" stop-color="#2C6CB0"/></linearGradient>'
-      + '</defs>';
-    var body = '', yf = 0;
-    months.forEach(function(ym){
-      var y0 = ym[0], m0 = ym[1];
-      var first = new Date(y0, m0, 1);
-      var startOffset = (first.getDay() + 6) % 7;
-      var dim = new Date(y0, m0 + 1, 0).getDate();
-      var rowsN = Math.ceil((startOffset + dim) / 7);
-      var cellHf = isSingle ? (2400 - titleHf - headHf - gapf) / rowsN : 152;
-      // 标题（渐变 + 双行）
-      body += svgRect(0, yf * SS, gridW, titleHf * SS, 'url(#gTitle)', 0, 'none');
-      body += svgText(gridW / 2, (yf + titleHf * 0.37) * SS, '聚丙烯车间甲班', '#ffffff', titleHf * 0.50 * SS, true, 'middle', 'central');
-      body += svgText(gridW / 2, (yf + titleHf * 0.78) * SS, y0 + '年' + (m0 + 1) + '月', '#F3E5F5', titleHf * 0.32 * SS, true, 'middle', 'central');
-      yf += titleHf;
-      // 表头（渐变）
-      for(var c = 0; c < 7; c++){
-        var xh = c * colW;
-        body += svgRect(xh, yf * SS, colW, headHf * SS, 'url(#gHead)', 0, 'none');
-        body += svgText(xh + colW / 2, (yf + headHf / 2) * SS, WD[c], '#ffffff', headHf * 0.60 * SS, true, 'middle', 'central');
-      }
-      yf += headHf;
-      // 网格浅灰底
-      body += svgRect(0, yf * SS, gridW, rowsN * cellHf * SS, '#EEF2F7', 0, 'none');
-      var inset = 7 * SS, ip = cellHf * 0.055 * SS;
-      var dateF = cellHf * 0.27, lunarF = cellHf * 0.135, badgeHf = cellHf * 0.24, badgeF = badgeHf * 0.5;
-      for(var r = 0; r < rowsN; r++){
-        for(var c2 = 0; c2 < 7; c2++){
-          var idx = r * 7 + c2;
-          var dayNum = idx - startOffset + 1;
-          var cx = c2 * colW, cy = (yf + r * cellHf) * SS;
-          if(dayNum < 1 || dayNum > dim){ continue; }
-          var dt = new Date(y0, m0, dayNum);
-          var dow = dt.getDay();
-          var wkend = (dow === 0 || dow === 6);
-          var holi = showHoli ? getHoliday(y0, m0, dayNum) : null;
-          var bg = '#ffffff';
-          if(holi && holi.type === 'off') bg = '#E6F0FB';
-          else if(wkend) bg = '#FFF6DA';
-          var cardX = cx + inset, cardY = cy + inset, cardW = colW - 2 * inset, cardH = cellHf * SS - 2 * inset;
-          body += svgRect(cardX, cardY, cardW, cardH, bg, 14 * SS);
-          var isToday = (y0 === tnow.getFullYear() && m0 === tnow.getMonth() && dayNum === tnow.getDate());
-          var dnColor = wkend ? '#C8860B' : '#243447';
-          if(isToday){
-            var cr = dateF * 0.60 * SS;
-            var ccx = cardX + ip + cr, ccy = cardY + ip + cr;
-            body += '<circle cx="' + ccx + '" cy="' + ccy + '" r="' + cr + '" fill="#E67E22" stroke="#ffffff" stroke-width="' + (4 * SS) + '"/>';
-            body += svgText(ccx, ccy, '' + dayNum, '#ffffff', dateF * SS, true, 'middle', 'central');
-          } else {
-            body += svgText(cardX + ip, cardY + ip, '' + dayNum, dnColor, dateF * SS, true, 'start', 'hanging');
-          }
-          var jq = showJq ? getJieqi(y0, m0, dayNum) : '';
-          var lunar = showLunar ? lunarText(y0, m0, dayNum) : '';
-          var ly = cardY + (ip + dateF * 1.20) * SS;
-          if(jq){ body += svgText(cardX + ip, ly, jq, '#C0392B', lunarF * SS, true, 'start', 'hanging'); }
-          else if(lunar){ body += svgText(cardX + ip, ly, lunar, '#90A0AE', lunarF * SS, false, 'start', 'hanging'); }
-          if(holi){
-            var hcol = holi.type === 'off' ? '#0D47A1' : '#1E8449';
-            body += svgText(cardX + ip, ly + lunarF * 1.55 * SS, (holi.type === 'off' ? (holi.name + '·休') : (holi.name + '·班')), hcol, lunarF * 0.9 * SS, true, 'start', 'hanging');
-          }
-          var shift = getShift(y0, m0, dayNum);
-          if(shift){
-            var bgc = colorMap[shift] || '#999';
-            var by = cardY + (cardH - badgeHf * SS - ip);
-            body += svgRect(cardX + ip, by, cardW - 2 * ip, badgeHf * SS, bgc, 12 * SS, 'none');
-            body += svgText(cardX + cardW / 2, by + badgeHf * SS / 2, shift, textColor(bgc), badgeF * SS, true, 'middle', 'central');
-          }
+/* 生成新中式导出图（SVG 字符串）：1080×1920 手机竖屏，每月一屏，格子均匀 */
+function buildExportSVG(){
+  var months = collectMonths();
+  if(!months.length) return null;
+
+  var W = 1080, PAD = 36;
+  var gridW = W - PAD * 2, colW = gridW / 7;
+  /* 一屏高度：跟随当前设备屏幕长宽比（手机竖屏），9:16 为下限 */
+  var PAGE_H = 2340;                 /* 固定竖屏版式 1080×2340，与示例图完全一致 */
+  var HEAD_BLOCK = 300;              /* 标题区 + 月份标题 + 表头 */
+  var LG_H = 100;                    /* 图例 + 页脚 */
+  var WD = ['周一','周二','周三','周四','周五','周六','周日'];
+  var tnow = new Date();
+
+  var defs = '<defs>'
+    + '<radialGradient id="paper" cx="18%" cy="2%" r="85%">'
+    + '<stop offset="0" stop-color="#fdfaf2"/><stop offset="0.55" stop-color="#f5efe3"/><stop offset="1" stop-color="#efe6d4"/>'
+    + '</radialGradient>'
+    + '</defs>';
+
+  var body = '';
+
+  months.forEach(function(ym, mi){
+    var y0 = ym[0], m0 = ym[1];
+    var first = new Date(y0, m0, 1);
+    var startOffset = (first.getDay() + 6) % 7;
+    var dim = new Date(y0, m0 + 1, 0).getDate();
+    var rowsN = Math.ceil((startOffset + dim) / 7);
+    var isLast = (mi === months.length - 1);
+    var legendH = isLast ? LG_H : 0;
+
+    /* 单元格高度：自适应填满一屏，同日历内所有格子完全等高等宽 */
+    var avail = PAGE_H - HEAD_BLOCK - legendH - 60;
+    var cellH = Math.min(330, Math.floor(avail / rowsN));
+    var gridH = rowsN * cellH;
+    var pageTop = mi * PAGE_H;
+    var contentH = HEAD_BLOCK + gridH + legendH;
+    var yt = pageTop + Math.max(16, Math.round((PAGE_H - contentH) / 2));
+
+    /* ---- 顶部标题区 ---- */
+    body += svgText(W / 2, yt + 58, '倒班日历', '#2f2a24', 46, true, 'middle', 'central', 14, FONT_SERIF);
+    body += svgRect(W / 2 - 30, yt + 96, 60, 3.5, '#a83b32', 2, 'none');
+    var subParts = ['每轮 ' + seq.length + ' 天'];
+    if(seq.length) subParts.push(seq.join(' → '));
+    if(startDate){ subParts.push('起始 ' + startDate.getFullYear() + '-' + pad(startDate.getMonth() + 1) + '-' + pad(startDate.getDate())); }
+    body += svgText(W / 2, yt + 138, subParts.join('　·　'), '#948a7b', 17, false, 'middle', 'central', 0.5, FONT_SANS);
+
+    /* ---- 月份标题 ---- */
+    body += svgText(W / 2, yt + 204, '「聚丙烯车间甲班　' + y0 + '年' + (m0 + 1) + '月」', '#2f2a24', 28, true, 'middle', 'central', 3, FONT_SERIF);
+    body += svgRect(PAD, yt + 242, gridW, 1.5, '#d9cdb6', 0, 'none');
+
+    /* ---- 表头 ---- */
+    var hy = yt + 252;
+    body += svgRect(PAD, hy, gridW, 50, '#35423a', 0, 'none');
+    for(var c = 0; c < 7; c++){
+      if(c > 0){ body += svgRect(PAD + c * colW - 0.5, hy, 1, 50, '#4b5a50', 0, 'none'); }
+      body += svgText(PAD + c * colW + colW / 2, hy + 25, WD[c], '#f6f1e4', 20, true, 'middle', 'central', 2, FONT_SERIF);
+    }
+    var gy = hy + 50;
+
+    /* ---- 单元格 ---- */
+    var sc = Math.min(1.55, cellH / 184);   /* 随格子高度等比放大字与内边距 */
+    var ip = 15 * sc;
+    for(var r = 0; r < rowsN; r++){
+      for(var c2 = 0; c2 < 7; c2++){
+        var idx = r * 7 + c2;
+        var dayNum = idx - startOffset + 1;
+        var cx = PAD + c2 * colW, cy = gy + r * cellH;
+        if(dayNum < 1 || dayNum > dim){
+          body += svgRect(cx, cy, colW, cellH, '#fbf7ee', 0, 'none');
+          continue;
+        }
+        var dt = new Date(y0, m0, dayNum), dow = dt.getDay(), wkend = (dow === 0 || dow === 6);
+        var holi = showHoli ? getHoliday(y0, m0, dayNum) : null;
+        var bg = '#fffdf8';
+        if(holi && holi.type === 'off') bg = '#e9efec';
+        else if(wkend) bg = '#f8eede';
+        body += svgRect(cx, cy, colW, cellH, bg, 0, 'none');
+
+        var isToday = (y0 === tnow.getFullYear() && m0 === tnow.getMonth() && dayNum === tnow.getDate());
+        var dnColor = isToday ? '#a83b32' : (wkend ? '#b0703a' : '#332d26');
+        var bh0 = 40 * sc;
+        var numCy = cy + (cellH - ip - bh0) / 2;
+        body += svgText(cx + colW / 2, numCy, '' + dayNum, dnColor, 46 * sc, true, 'middle', 'central', 0, FONT_SERIF);
+
+        /* 班次色块 */
+        var shift = getShift(y0, m0, dayNum);
+        if(shift){
+          var bgc = colorMap[shift] || '#999';
+          var bh = 40 * sc;
+          var bx = cx + ip, by = cy + cellH - ip - bh, bw = colW - 2 * ip;
+          body += svgRect(bx, by, bw, bh, bgc, 3, 'none');
+          body += svgText(bx + bw / 2, by + bh / 2, shift, textColor(bgc), 22 * sc, true, 'middle', 'central', 1, FONT_SANS);
         }
       }
-      yf += rowsN * cellHf + gapf;
-    });
-    var finalH = Math.round(yf), authorH = finalH * SS;
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + authorW + '" height="' + authorH + '" viewBox="0 0 ' + authorW + ' ' + authorH + '">'
-            + defs + '<rect x="0" y="0" width="' + authorW + '" height="' + authorH + '" fill="#ffffff"/>'
-            + body + '</svg>';
-    var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    }
+
+    /* ---- 均匀网格线 ---- */
+    var lineC = '#e2d7c2';
+    for(var v = 0; v <= 7; v++){ body += svgRect(PAD + v * colW - 0.75, gy, 1.5, gridH, lineC, 0, 'none'); }
+    for(var h2 = 0; h2 <= rowsN; h2++){ body += svgRect(PAD, gy + h2 * cellH - 0.75, gridW, 1.5, lineC, 0, 'none'); }
+    body += svgRect(PAD, hy, gridW, 50 + gridH, 'none', 0, '#ded3bf', 2);
+
+    /* ---- 图例（最后一屏） ---- */
+    if(isLast){
+      var legendItems = [['#fff7cc', '周末', '#f1c40f'], ['#e3f2fd', '法定假日', '#90caf9'], ['#FB8C00', '白班'], ['#90CAF9', '上夜 / 下夜'], ['#9C27B0', '休息']];
+      var lgap = 28, lchip = 13, lf = 15;
+      var totalW = 0;
+      legendItems.forEach(function(it){ totalW += lchip + 7 + it[1].length * lf + lgap; });
+      totalW -= lgap;
+      var lx = (W - totalW) / 2, lyb = gy + gridH + 40;
+      legendItems.forEach(function(it){
+        body += svgRect(lx, lyb, lchip, lchip, it[0], 2, it[2] || '#d9cdb6', 1);
+        body += svgText(lx + lchip + 7, lyb + lchip / 2, it[1], '#8f8474', lf, false, 'start', 'central', 0, FONT_SANS);
+        lx += lchip + 7 + it[1].length * lf + lgap;
+      });
+      body += svgText(W / 2, lyb + 44, '聚丙烯车间甲班 · 倒班日历', '#b3a894', 13, false, 'middle', 'central', 2, FONT_SANS);
+    }
+  });
+
+  var totalH = months.length * PAGE_H;
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (W * 2) + '" height="' + (totalH * 2) + '" viewBox="0 0 ' + W + ' ' + totalH + '">'
+    + defs
+    + svgRect(0, 0, W, totalH, 'url(#paper)', 0, 'none')
+    + svgRect(16, 16, W - 32, totalH - 32, 'none', 0, '#e0d4bd', 1.5)
+    + body
+    + '</svg>';
+  return { svg: svg, width: W, height: totalH, months: months };
+}
+function exportImage(){
+  try{
+    var pack = buildExportSVG();
+    if(!pack){ setStatus('无日历可导出'); return; }
+    var TW = pack.width, TH = pack.height;
+    var blob = new Blob([pack.svg], { type: 'image/svg+xml;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var img = new Image();
     img.onload = function(){
-      var TW = 1080, TH = finalH;
       var canvas = document.createElement('canvas'); canvas.width = TW; canvas.height = TH;
       var ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, TW, TH);
+      ctx.fillStyle = '#f5efe3'; ctx.fillRect(0, 0, TW, TH);
       ctx.drawImage(img, 0, 0, TW, TH);
       URL.revokeObjectURL(url);
-      var yv = months[0][0], mv = months[0][1];
+      var yv = pack.months[0][0], mv = pack.months[0][1];
       safeToBlob(canvas, '倒班日历_' + yv + pad(mv + 1) + '.png');
     };
     img.onerror = function(){ URL.revokeObjectURL(url); setStatus('导出图片生成失败'); };
@@ -9415,7 +9466,7 @@ function safeToBlob(canvas, filename){
   function finish(b){
     var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = filename;
     document.body.appendChild(a); a.click(); a.remove();
-    setStatus('已导出图片（1080×1920）');
+    setStatus('已导出图片（' + canvas.width + '×' + canvas.height + '）');
   }
   try{
     if(canvas.toBlob){
